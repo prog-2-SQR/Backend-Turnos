@@ -21,6 +21,8 @@ import java.time.temporal.TemporalAdjusters;
 
 import ar.edu.um.prog2.quiroga.turnos.TestSecrets;
 import ar.edu.um.prog2.quiroga.turnos.TestcontainersConfiguration;
+import ar.edu.um.prog2.quiroga.turnos.reservation.application.service.ReservationService;
+import ar.edu.um.prog2.quiroga.turnos.reservation.domain.model.PhoneRequest;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
@@ -72,6 +74,9 @@ class ReservationFlowTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private ReservationService reservationService;
+
     @BeforeEach
     void anaTorresAttendsOnMondaysAndTheCatedraAcceptsTheHold() {
         catalogo.stubFor(get("/api/professionals/201").willReturn(okJson("""
@@ -113,6 +118,22 @@ class ReservationFlowTest {
                         .contentType(MediaType.APPLICATION_JSON).content(RESERVATION))
                 .andExpect(status().is(expectedStatus))
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void aConfirmationWithoutResponseIsCompletedByThePhoneRequest() throws Exception {
+        String token = registerAndLogIn("juan.perez");
+        catedra.stubFor(post(urlPathEqualTo("/api/appointment-holds/hold-1/confirm")).willReturn(aResponse().withStatus(503)));
+
+        assertThat(JsonPath.<String>read(startReservation(token, 503), "$.code")).isEqualTo("CATEDRA_UNAVAILABLE");
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM reservation_process", String.class)).isEqualTo("HELD");
+        // La cátedra sí la había recibido: pide el teléfono.
+        reservationService.handlePhoneRequest(PhoneRequest.builder().eventId("request-event-1").catedraProcessId("process-1").build());
+
+        String id = jdbcTemplate.queryForObject("SELECT id::text FROM reservation_process", String.class);
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/reservations/{id}", id).header("Authorization", token))
+                .andExpect(jsonPath("$.status").value("WAITING_FOR_PHONE"))
+                .andExpect(jsonPath("$.phoneRequested").value(true));
     }
 
     @Test

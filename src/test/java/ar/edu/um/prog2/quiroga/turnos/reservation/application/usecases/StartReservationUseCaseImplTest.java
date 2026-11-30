@@ -7,11 +7,13 @@ import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixt
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.hold;
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.juan;
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.mondayAtTwelveThirty;
+import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.phoneRequested;
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.requested;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -168,12 +170,49 @@ class StartReservationUseCaseImplTest {
 
     @Test
     void anotherConfirmationErrorEndsAsFailed() {
+        when(holdClient.confirmHold(any(), any())).thenThrow(new ReservationException(ReservationException.CATEDRA_REJECTED, "rechazo"));
+
+        assertThatThrownBy(() -> useCase.startReservation("juan.perez", mondayAtTwelveThirty()))
+                .isInstanceOf(ReservationException.class)
+                .extracting("code").isEqualTo(ReservationException.CATEDRA_REJECTED);
+        assertThat(savedStatuses).containsExactly(ReservationStatus.REQUESTED, ReservationStatus.HELD, ReservationStatus.FAILED);
+    }
+
+    @Test
+    void aConfirmationWithoutResponseLeavesTheProcessHeld() {
         when(holdClient.confirmHold(any(), any())).thenThrow(new ReservationException(ReservationException.CATEDRA_UNAVAILABLE, "caída"));
 
         assertThatThrownBy(() -> useCase.startReservation("juan.perez", mondayAtTwelveThirty()))
                 .isInstanceOf(ReservationException.class)
                 .extracting("code").isEqualTo(ReservationException.CATEDRA_UNAVAILABLE);
-        assertThat(savedStatuses).containsExactly(ReservationStatus.REQUESTED, ReservationStatus.HELD, ReservationStatus.FAILED);
+        // No se sabe si la cátedra la recibió: queda en curso para que se pueda completar.
+        assertThat(savedStatuses).containsExactly(ReservationStatus.REQUESTED, ReservationStatus.HELD);
+    }
+
+    @Test
+    void ifThePhoneRequestArrivedFirstTheProcessIsReturnedAsTheEventLeftIt() {
+        ReservationProcess updatedByTheEvent = phoneRequested();
+        theThirdSaveFailsWith(ReservationException.CONCURRENT_UPDATE);
+        when(reservationProcessRepository.findReservationProcessById(any())).thenReturn(Optional.of(updatedByTheEvent));
+
+        assertThat(useCase.startReservation("juan.perez", mondayAtTwelveThirty())).isSameAs(updatedByTheEvent);
+    }
+
+    @Test
+    void anotherErrorSavingTheConfirmationIsNotHidden() {
+        theThirdSaveFailsWith(ReservationException.RESERVATION_ALREADY_PENDING);
+
+        assertThatThrownBy(() -> useCase.startReservation("juan.perez", mondayAtTwelveThirty()))
+                .isInstanceOf(ReservationException.class)
+                .extracting("code").isEqualTo(ReservationException.RESERVATION_ALREADY_PENDING);
+    }
+
+    // Los dos primeros guardados (REQUESTED y HELD) andan; falla el de la confirmación.
+    private void theThirdSaveFailsWith(String code) {
+        doAnswer(invocation -> invocation.getArgument(0))
+                .doAnswer(invocation -> invocation.getArgument(0))
+                .doThrow(new ReservationException(code, "falla al guardar la confirmación"))
+                .when(reservationProcessRepository).saveReservationProcess(any());
     }
 
     @Test

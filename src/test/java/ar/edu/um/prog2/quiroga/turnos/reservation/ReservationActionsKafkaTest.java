@@ -4,6 +4,7 @@ import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixt
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.held;
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.waitingForPhone;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
@@ -11,17 +12,15 @@ import java.util.List;
 
 import ar.edu.um.prog2.quiroga.turnos.TestSecrets;
 import ar.edu.um.prog2.quiroga.turnos.TestcontainersConfiguration;
+import ar.edu.um.prog2.quiroga.turnos.reservation.application.exception.ReservationException;
 import ar.edu.um.prog2.quiroga.turnos.reservation.domain.model.ReservationProcess;
 import ar.edu.um.prog2.quiroga.turnos.reservation.domain.ports.out.ReservationProcessRepository;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -32,8 +31,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Del topic de acciones a la base: Kafka y PostgreSQL reales, listener prendido. */
 @SpringBootTest(properties = {"security.jwt.base64-secret=" + TestSecrets.JWT_SECRET,
-        "spring.kafka.listener.auto-startup=true", "catedra.retry-delay=500ms", "catedra.max-retries=6"})
-@ExtendWith(OutputCaptureExtension.class)
+        "spring.kafka.listener.auto-startup=true"})
 @Import({TestcontainersConfiguration.class, ReservationActionsKafkaTest.KafkaConfiguration.class})
 class ReservationActionsKafkaTest {
 
@@ -90,18 +88,18 @@ class ReservationActionsKafkaTest {
     }
 
     @Test
-    void aRequestArrivingBeforeTheConfirmationIsSavedIsRetried(CapturedOutput output) throws Exception {
+    void aRequestArrivingBeforeTheConfirmationIsSavedCompletesTheProcess() {
         ReservationProcess process = reservationProcessRepository.saveReservationProcess(held());
 
         publish(phoneRequested("request-event-8a31", "process-a92b47d0"));
-        // El listener lo intenta en seguida y cada 500 ms: los primeros intentos encuentran el proceso todavía en HELD.
-        await().atMost(WAIT).until(() -> output.getOut().contains("llegó antes de que se guardara la confirmación"));
-        // La respuesta REST de la confirmación se guarda un momento después que el evento.
-        process.waitForPhone(null, NOW);
-        reservationProcessRepository.saveReservationProcess(process);
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(
                 reservationProcessRepository.findReservationProcessById(process.getId()).orElseThrow().isPhoneRequested()).isTrue());
+        // La respuesta REST de la confirmación llega después, con la versión vieja: no pisa lo que guardó el evento.
+        process.waitForPhone(null, NOW);
+        assertThatThrownBy(() -> reservationProcessRepository.saveReservationProcess(process))
+                .isInstanceOf(ReservationException.class)
+                .extracting("code").isEqualTo(ReservationException.CONCURRENT_UPDATE);
     }
 
     // Ejemplo del anexo §15.4. Message key: reservationProcessId (anexo §15.1).
