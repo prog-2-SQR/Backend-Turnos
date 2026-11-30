@@ -29,7 +29,7 @@ En Slack, el profe confirmó que el outbox es correcto: en los reintentos se con
    | `AppointmentProcessInvalid` | `INVALID` |
    | `AppointmentCancelled` | `CANCELLED` (solo desde `CONFIRMED`) |
 
-5. **Idempotencia por `eventId`**, igual que el pedido de teléfono: el cambio del proceso y el registro en `reservation_processed_events` van en la misma transacción. Un evento repetido no tiene efecto; uno tardío que no corresponde se registra y se ignora; uno que llega antes de que se guarde la confirmación del hold se reintenta (`CONFIRMATION_IN_FLIGHT`).
+5. **Idempotencia por `eventId`**, igual que el pedido de teléfono: el cambio del proceso y el registro en `reservation_processed_events` van en la misma transacción. Un evento repetido no tiene efecto; uno tardío que no corresponde se registra y se ignora; un resultado que llega antes de que se guarde la confirmación del hold se reintenta (`CONFIRMATION_IN_FLIGHT`). El pedido de teléfono, en cambio, se aplica en el momento ([ADR 0008](0008-confirmacion-sin-respuesta-y-cambios-simultaneos.md)).
 
 ## Alternativas consideradas
 

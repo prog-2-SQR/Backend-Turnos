@@ -5,7 +5,6 @@ import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixt
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.phoneRequest;
 import static ar.edu.um.prog2.quiroga.turnos.reservation.support.ReservationFixtures.waitingForPhone;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -16,7 +15,6 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
-import ar.edu.um.prog2.quiroga.turnos.reservation.application.exception.ReservationException;
 import ar.edu.um.prog2.quiroga.turnos.reservation.domain.model.ReservationProcess;
 import ar.edu.um.prog2.quiroga.turnos.reservation.domain.model.ReservationStatus;
 import ar.edu.um.prog2.quiroga.turnos.reservation.domain.ports.out.ProcessedEventRepository;
@@ -95,13 +93,15 @@ class HandlePhoneRequestUseCaseImplTest {
     }
 
     @Test
-    void anEventBeforeTheConfirmationIsSavedIsRetriedLater() {
-        processIs(held());
+    void anEventBeforeTheConfirmationIsSavedProvesItAndIsApplied() {
+        ReservationProcess held = held();
+        processIs(held);
 
-        assertThatThrownBy(() -> useCase.handlePhoneRequest(phoneRequest()))
-                .isInstanceOf(ReservationException.class)
-                .extracting("code").isEqualTo(ReservationException.CONFIRMATION_IN_FLIGHT);
-        // No se registra: cuando se reintente, se tiene que procesar.
-        verify(processedEventRepository, never()).saveProcessedEvent(anyString(), anyString());
+        useCase.handlePhoneRequest(phoneRequest());
+
+        assertThat(held.getStatus()).isEqualTo(ReservationStatus.WAITING_FOR_PHONE);
+        assertThat(held.isPhoneRequested()).isTrue();
+        verify(reservationProcessRepository).saveReservationProcess(held);
+        verify(processedEventRepository).saveProcessedEvent("request-event-8a31", "AdditionalInformationRequested");
     }
 }

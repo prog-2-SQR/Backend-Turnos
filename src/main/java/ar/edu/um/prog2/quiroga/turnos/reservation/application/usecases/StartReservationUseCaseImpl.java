@@ -23,6 +23,8 @@ import org.springframework.stereotype.Component;
  * 3. guarda el proceso ANTES de llamar a la cátedra (anexo §18.4: el progreso queda persistido);
  * 4. pide el hold y lo confirma: el proceso queda esperando el teléfono.
  * Si la cátedra rechaza algo, el proceso se cierra (FAILED o EXPIRED) y el error llega al cliente con su code.
+ * Si no respondió la confirmación, no se sabe si la recibió: el proceso queda en HELD, y lo completan el pedido de
+ * teléfono por Kafka o la reconciliación (anexo §18.4: un timeout no prueba que falló; ADR 0008).
  * Cada guardado es su propia transacción: no se tiene una conexión a la base abierta mientras se espera a la cátedra.
  */
 @Slf4j
@@ -78,17 +80,39 @@ public class StartReservationUseCaseImpl implements StartReservationUseCase {
     }
 
     private ReservationProcess confirm(ReservationProcess process, Patient patient) {
+        process.waitForPhone(requestConfirmation(process, patient), clock.instant());
         try {
-            process.waitForPhone(holdClient.confirmHold(process, patient), clock.instant());
             return reservationProcessRepository.saveReservationProcess(process);
+        } catch (ReservationException e) {
+            return currentIfUpdatedByAnEvent(process, e);
+        }
+    }
+
+    private Instant requestConfirmation(ReservationProcess process, Patient patient) {
+        try {
+            return holdClient.confirmHold(process, patient);
         } catch (ReservationException e) {
             closeAfterFailedConfirmation(process, e.getCode());
             throw e;
         }
     }
 
+    // El pedido de teléfono llegó por Kafka antes que la respuesta de la confirmación: lo que guardó ese evento es más
+    // nuevo, así que se devuelve tal como quedó.
+    private ReservationProcess currentIfUpdatedByAnEvent(ReservationProcess process, ReservationException e) {
+        if (!ReservationException.CONCURRENT_UPDATE.equals(e.getCode())) {
+            throw e;
+        }
+        return reservationProcessRepository.findReservationProcessById(process.getId()).orElseThrow(() -> e);
+    }
+
     // Hold vencido → EXPIRED (anexo §18.3); otro rechazo → FAILED. El hold que haya quedado vence solo en la cátedra.
+    // Sin respuesta → sigue en HELD: FAILED es final y ya no se podría recuperar si la cátedra la había recibido.
     private void closeAfterFailedConfirmation(ReservationProcess process, String code) {
+        if (ReservationException.CATEDRA_UNAVAILABLE.equals(code)) {
+            log.warn("La cátedra no respondió la confirmación del proceso {}: sigue en curso", process.getId());
+            return;
+        }
         if (ReservationException.HOLD_EXPIRED.equals(code)) {
             process.expire(clock.instant());
         } else {

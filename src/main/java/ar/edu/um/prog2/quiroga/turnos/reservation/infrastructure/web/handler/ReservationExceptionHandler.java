@@ -30,6 +30,7 @@ public class ReservationExceptionHandler {
             Map.entry(ReservationException.INVALID_PHONE_NUMBER, HttpStatus.BAD_REQUEST),
             Map.entry(ReservationException.SLOT_NOT_AVAILABLE, HttpStatus.CONFLICT),
             Map.entry(ReservationException.HOLD_EXPIRED, HttpStatus.CONFLICT),
+            Map.entry(ReservationException.CONCURRENT_UPDATE, HttpStatus.CONFLICT),
             Map.entry(ReservationException.CATEDRA_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE),
             Map.entry(ReservationException.CATEDRA_REJECTED, HttpStatus.BAD_GATEWAY),
             Map.entry(ReservationException.INVALID_SLOT, HttpStatus.BAD_REQUEST),

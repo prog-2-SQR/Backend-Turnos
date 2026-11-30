@@ -31,6 +31,7 @@ Las tareas del [PLAN](PLAN.md), una issue por tarea y un PR por issue, mergeado 
 - ✅ #33 Consultar las reservas propias (PR #34)
 - ✅ #35 Cancelar una reserva confirmada (PR #36)
 - ✅ #37 Reconciliar los procesos en curso con la cátedra (PR #38)
+- ✅ #43 Recuperar una confirmación sin respuesta y traducir los cambios simultáneos (PR #44)
 - ✂️ Notificar los cambios de estado por SSE: recortado. La app consulta el estado cada 3 s.
 
 ## M9 · Documentación y evidencias

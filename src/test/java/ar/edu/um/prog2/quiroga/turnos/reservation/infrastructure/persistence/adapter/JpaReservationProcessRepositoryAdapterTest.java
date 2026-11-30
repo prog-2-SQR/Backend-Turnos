@@ -76,6 +76,22 @@ class JpaReservationProcessRepositoryAdapterTest {
     }
 
     @Test
+    void aChangeOverAnOldVersionIsRejectedWithoutOverwriting() {
+        ReservationProcess old = adapter.saveReservationProcess(newRequest(42L));
+        ReservationProcess current = adapter.findReservationProcessById(old.getId()).orElseThrow();
+        current.hold(hold(), NOW);
+        adapter.saveReservationProcess(current);
+
+        old.fail("SLOT_ALREADY_HELD", NOW);
+
+        assertThatThrownBy(() -> adapter.saveReservationProcess(old))
+                .isInstanceOf(ReservationException.class)
+                .extracting("code").isEqualTo(ReservationException.CONCURRENT_UPDATE);
+        assertThat(adapter.findReservationProcessById(old.getId())).get()
+                .extracting(ReservationProcess::getStatus).isEqualTo(ReservationStatus.HELD);
+    }
+
+    @Test
     void finishedProcessesDoNotCount() {
         ReservationProcess failed = adapter.saveReservationProcess(newRequest(42L));
         failed.fail("SLOT_ALREADY_HELD", NOW);

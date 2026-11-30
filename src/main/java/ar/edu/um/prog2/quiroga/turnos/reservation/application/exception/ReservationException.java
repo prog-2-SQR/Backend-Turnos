@@ -23,6 +23,8 @@ public class ReservationException extends RuntimeException {
     public static final String RESERVATION_NOT_CANCELLABLE = "RESERVATION_NOT_CANCELLABLE";
     /** El teléfono no cumple la regla de la cátedra (anexo §15.5). */
     public static final String INVALID_PHONE_NUMBER = "INVALID_PHONE_NUMBER";
+    /** Otro cambio de la misma reserva se guardó primero (REST y Kafka a la vez): hay que volver a leerla. */
+    public static final String CONCURRENT_UPDATE = "CONCURRENT_UPDATE";
     /** Un evento llegó antes de que guardáramos la confirmación del hold: el listener lo reintenta. */
     public static final String CONFIRMATION_IN_FLIGHT = "CONFIRMATION_IN_FLIGHT";
 
