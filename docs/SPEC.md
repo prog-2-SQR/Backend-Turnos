@@ -53,8 +53,8 @@ Todas las rutas, salvo registro, login y health, piden `Authorization: Bearer <i
 | `POST /api/reservations` | `201`, proceso en `WAITING_FOR_PHONE` | `409 RESERVATION_ALREADY_PENDING`, `409 SLOT_NOT_AVAILABLE`, `400 PATIENT_NAME_REQUIRED`, códigos de la cátedra (`SLOT_ALREADY_HELD`, `INVALID_SLOT`…) |
 | `GET /api/reservations?page&size` | `200 {content, page, size, totalElements, totalPages}` | `400` si `size` no está entre 1 y 100 |
 | `GET /api/reservations/{id}` | `200`, el proceso | `404 RESERVATION_NOT_FOUND` (también si es de otro usuario) |
-| `POST /api/reservations/{id}/phone` | `202`, proceso en `PHONE_SUBMITTED` | `400 INVALID_PHONE_NUMBER`, `409 PHONE_NOT_REQUESTED` |
-| `POST /api/reservations/{id}/cancel` | `200`, proceso en `CANCELLED` | `409 RESERVATION_NOT_CANCELLABLE`, `503 CATEDRA_UNAVAILABLE` |
+| `POST /api/reservations/{id}/phone` | `202`, proceso en `PHONE_SUBMITTED` | `400 INVALID_PHONE_NUMBER`, `409 PHONE_NOT_REQUESTED`, `409 CONCURRENT_UPDATE` |
+| `POST /api/reservations/{id}/cancel` | `200`, proceso en `CANCELLED` | `409 RESERVATION_NOT_CANCELLABLE`, `409 CONCURRENT_UPDATE`, `503 CATEDRA_UNAVAILABLE` |
 | `GET /actuator/health` | `200 {"status": "UP"}` | — |
 
 El contrato con el catálogo (qué consulta Turnos y con qué token) está en [Documentacion/contratos/turnos-catalogo.md](https://github.com/prog-2-SQR/Documentacion/blob/main/contratos/turnos-catalogo.md).
@@ -66,7 +66,7 @@ stateDiagram-v2
     [*] --> REQUESTED: POST /api/reservations
     REQUESTED --> HELD: la cátedra crea el hold
     REQUESTED --> FAILED: rechazo o error
-    HELD --> WAITING_FOR_PHONE: hold confirmado
+    HELD --> WAITING_FOR_PHONE: hold confirmado, o llegó el pedido de teléfono
     HELD --> FAILED
     HELD --> EXPIRED
     WAITING_FOR_PHONE --> PHONE_SUBMITTED: POST .../phone

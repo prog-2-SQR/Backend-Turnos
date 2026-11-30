@@ -45,6 +45,7 @@ ar.edu.um.prog2.quiroga.turnos
 | [0005](adr/0005-telefono-con-outbox-y-resultados.md) | Teléfono con outbox y resultados por Kafka, con deduplicación por `eventId` |
 | [0006](adr/0006-recuperacion-y-reconciliacion.md) | Reconciliación periódica con `GET /api/appointments` |
 | [0007](adr/0007-autenticacion-y-autorizacion.md) | Autenticación y autorización: JWT propio, roles y aislamiento entre usuarios |
+| [0008](adr/0008-confirmacion-sin-respuesta-y-cambios-simultaneos.md) | Confirmación sin respuesta y cambios simultáneos de una reserva |
 
 ## Estrategia de pruebas
 
