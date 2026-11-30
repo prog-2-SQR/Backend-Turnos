@@ -14,6 +14,7 @@ import ar.edu.um.prog2.quiroga.turnos.reservation.infrastructure.persistence.map
 import ar.edu.um.prog2.quiroga.turnos.reservation.infrastructure.persistence.repository.JpaReservationProcessRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,6 +32,7 @@ public class JpaReservationProcessRepositoryAdapter implements ReservationProces
 
     // saveAndFlush: el choque con el índice aparece acá y no recién al terminar la transacción. Si dos pedidos del
     // mismo usuario llegan juntos, la base deja pasar uno; el otro se traduce a RESERVATION_ALREADY_PENDING.
+    // @Version: si otro hilo guardó la misma reserva en el medio, no se pisa su cambio y se traduce a CONCURRENT_UPDATE.
     @Override
     public ReservationProcess saveReservationProcess(ReservationProcess process) {
         try {
@@ -42,6 +44,9 @@ public class JpaReservationProcessRepositoryAdapter implements ReservationProces
                         "El usuario ya tiene una reserva en curso", e);
             }
             throw e;
+        } catch (OptimisticLockingFailureException e) {
+            throw new ReservationException(ReservationException.CONCURRENT_UPDATE,
+                    "La reserva cambió mientras se procesaba el pedido: volvé a consultarla", e);
         }
     }
 
